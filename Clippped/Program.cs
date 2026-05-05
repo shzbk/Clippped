@@ -19,11 +19,9 @@ internal static class Program
         }
 
         // ORDER MATTERS:
-        //  1. SetUnhandledExceptionMode MUST run before any Control is created.
-        //  2. WindowsFormsSynchronizationContext's ctor itself creates a Control,
-        //     so it has to come AFTER step 1.
-        //  3. ApplicationConfiguration.Initialize() also touches WinForms init,
-        //     so we do exception-mode setup before it as well.
+        //   1. SetUnhandledExceptionMode MUST run before any Control is created.
+        //   2. WindowsFormsSynchronizationContext's ctor itself creates a Control,
+        //      so it has to come AFTER step 1.
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => ShowFatal(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
@@ -31,7 +29,13 @@ internal static class Program
             if (e.ExceptionObject is Exception ex) ShowFatal(ex);
         };
 
-        ApplicationConfiguration.Initialize();
+        // .NET Framework equivalent of ApplicationConfiguration.Initialize()
+        // — that generated method is .NET 5+ only. SetHighDpiMode and
+        // SetDefaultFont are also .NET Core / .NET 6+ only — we declare DPI
+        // awareness via app.manifest instead, and Segoe UI is the default
+        // font for WinForms 4.8 controls in practice anyway.
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
 
         // Now safe to install the sync context (creates a parking Control).
         WindowsFormsSynchronizationContext.AutoInstall = true;

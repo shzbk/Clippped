@@ -207,7 +207,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             1 => $"Clippped — {status} · 1 image saved",
             _ => $"Clippped — {status} · {_handler.TotalSaved} images saved",
         };
-        if (tip.Length > 127) tip = tip[..127];
+        if (tip.Length > 127) tip = tip.Substring(0, 127);
         try { _trayIcon.Text = tip; } catch { }
     }
 
@@ -262,11 +262,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private static Icon LoadTrayIcon()
     {
+        // Application.ExecutablePath is the WinForms-friendly equivalent of
+        // .NET 6+ Environment.ProcessPath, available on .NET Framework 4.8.
+        var exePath = Application.ExecutablePath;
+
         // 1) Sibling app.ico (preferred — multi-resolution, gives Windows the
         //    crispest tray rendering at every DPI).
         try
         {
-            var exeDir = Path.GetDirectoryName(Environment.ProcessPath ?? "");
+            var exeDir = Path.GetDirectoryName(exePath);
             if (!string.IsNullOrEmpty(exeDir))
             {
                 var ico = Path.Combine(exeDir, "app.ico");
@@ -275,14 +279,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
         catch { }
 
-        // 2) Icon embedded in the EXE resource (works for single-file
-        //    self-contained publish where the .ico isn't a loose file).
+        // 2) Icon embedded in the EXE resource (fallback if the .ico isn't a
+        //    loose file — e.g. single-file publish layouts).
         try
         {
-            var exe = Environment.ProcessPath;
-            if (!string.IsNullOrEmpty(exe))
+            if (!string.IsNullOrEmpty(exePath))
             {
-                var extracted = Icon.ExtractAssociatedIcon(exe);
+                var extracted = Icon.ExtractAssociatedIcon(exePath);
                 if (extracted is not null) return extracted;
             }
         }

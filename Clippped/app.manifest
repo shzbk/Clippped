@@ -23,8 +23,11 @@
 
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
-      <!-- DPI awareness is configured by ApplicationConfiguration.Initialize() —
-           keeping it out of the manifest avoids the WFAC010 conflict. -->
+      <!-- DPI awareness — declared in the manifest because .NET Framework 4.8
+           lacks Application.SetHighDpiMode(). PerMonitorV2 is the modern
+           Windows 10/11 mode. -->
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2,PerMonitor</dpiAwareness>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
       <!-- Use UTF-8 for ANSI APIs (clean filenames, etc.). Win10 1903+. -->
       <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
       <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>

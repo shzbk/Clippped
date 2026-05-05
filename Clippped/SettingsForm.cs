@@ -355,7 +355,7 @@ internal sealed class SettingsForm : Form
     {
         try
         {
-            var dir = Path.GetDirectoryName(Environment.ProcessPath ?? "");
+            var dir = Path.GetDirectoryName(Application.ExecutablePath);
             if (!string.IsNullOrEmpty(dir))
             {
                 var p = Path.Combine(dir, "app.ico");
@@ -376,7 +376,7 @@ internal sealed class SettingsForm : Form
         _soundCheck.Checked = _settings.PlaySoundOnSave;
 
         _formatCombo.SelectedIndex = _settings.ImageFormat == ImageOutputFormat.Jpeg ? 1 : 0;
-        _qualityBar.Value = Math.Clamp(_settings.JpegQuality, 10, 100);
+        _qualityBar.Value = Math.Max(10, Math.Min(100, _settings.JpegQuality));
         _qualityValueLabel.Text = _qualityBar.Value.ToString();
         UpdateQualityVisibility();
     }
@@ -391,12 +391,15 @@ internal sealed class SettingsForm : Form
 
     private void OnBrowse(object? sender, EventArgs e)
     {
+        // .NET Framework 4.8's FolderBrowserDialog lacks UseDescriptionForTitle
+        // and InitialDirectory — both are .NET Core 3.0+ additions. Workaround
+        // for InitialDirectory: assign SelectedPath, which the dialog uses as
+        // the starting selection when shown.
         using var dlg = new FolderBrowserDialog
         {
             Description = "Choose where Clippped saves clipboard images",
-            UseDescriptionForTitle = true,
             ShowNewFolderButton = true,
-            InitialDirectory = Directory.Exists(_folderBox.Text)
+            SelectedPath = Directory.Exists(_folderBox.Text)
                 ? _folderBox.Text
                 : AppSettings.DefaultSaveFolder(),
         };

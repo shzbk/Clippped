@@ -1,23 +1,21 @@
 ; Inno Setup script for Clippped
 ; ------------------------------------------------------------
 ; Build the installer:
-;   1. Run from repo root:   dotnet publish .\Clippped\Clippped.csproj -p:PublishProfile=win-x64 -c Release
+;   1. Run from repo root:   dotnet build .\Clippped\Clippped.csproj -c Release
 ;   2. Run Inno Setup:       "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" .\installer\Clippped.iss
 ;   3. Output:               .\installer\Output\ClipppedSetup-1.0.0.exe
 ;
-; Strategy: framework-dependent build + runtime bootstrapping. Setup is tiny
-; (~1 MB). The first install on a fresh machine downloads the .NET 8 Desktop
-; Runtime from Microsoft (~57 MB). On machines that already have it, no
-; download happens.
+; Strategy: target .NET Framework 4.8, which is preinstalled on every
+; supported Windows 10 (1903+) and Windows 11 box. No runtime download.
+; The whole installer ends up around ~1 MB.
 ; ------------------------------------------------------------
 
 #define MyAppName        "Clippped"
 #define MyAppVersion     "1.0.0"
 #define MyAppPublisher   "Clippped"
-#define MyAppURL         "https://github.com/agostian/clippped"
+#define MyAppURL         "https://github.com/shzbk/Clippped"
 #define MyAppExeName     "Clippped.exe"
-#define MyPublishDir     "..\Clippped\bin\Release\net8.0-windows\win-x64\publish"
-#define DotNetUrl        "https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe"
+#define MyBuildDir       "..\Clippped\bin\Release\net48"
 
 [Setup]
 ; A GUID identifying THIS app for the Windows uninstaller registry. Generate
@@ -46,7 +44,10 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0.17763
+; Windows 10 1903 (build 18362) — first version where .NET Framework 4.8 is
+; guaranteed preinstalled. (4.8 was also pushed via Windows Update to older
+; builds but isn't strictly guaranteed there.)
+MinVersion=10.0.18362
 CloseApplications=force
 RestartApplications=no
 
@@ -59,12 +60,11 @@ Name: "startmenuicon"; Description: "Create a &Start menu entry";               
 Name: "autostart";     Description: "Start &Clippped automatically when Windows starts";   GroupDescription: "Auto-launch:"
 
 [Files]
-Source: "{#MyPublishDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-; Ship app.ico from source — single-file publish strips loose content files,
-; but we want the icon next to the EXE for shortcut/IconFilename references.
-Source: "..\Clippped\app.ico";             DestDir: "{app}"; Flags: ignoreversion
-Source: "..\LICENSE";                      DestDir: "{app}"; Flags: ignoreversion
-Source: "..\README.md";                    DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyBuildDir}\{#MyAppExeName}";        DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyBuildDir}\Clippped.exe.config";    DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyBuildDir}\app.ico";                DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE";                           DestDir: "{app}"; Flags: ignoreversion
+Source: "..\README.md";                         DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}";           Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app.ico"; Tasks: startmenuicon
@@ -79,13 +79,6 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
     Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
-; Install the .NET 8 Desktop Runtime if it was downloaded (only happens when
-; it wasn't already present — see [Code] section below).
-Filename: "{tmp}\windowsdesktop-runtime.exe"; \
-    Parameters: "/install /quiet /norestart"; \
-    StatusMsg: "Installing Microsoft .NET 8 Desktop Runtime..."; \
-    Check: WasDotNetDownloaded; Flags: waituntilterminated
-
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; \
     Flags: nowait postinstall skipifsilent
 
@@ -93,92 +86,3 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; \
 ; Best-effort: stop the running tray app before uninstall removes its files.
 Filename: "{cmd}"; Parameters: "/C taskkill /IM {#MyAppExeName} /F"; \
     Flags: runhidden; RunOnceId: "StopClippped"
-
-; ------------------------------------------------------------
-; .NET runtime bootstrap — Pascal Script
-; ------------------------------------------------------------
-[Code]
-var
-  DownloadPage: TDownloadWizardPage;
-  DotNetWasDownloaded: Boolean;
-
-{ Returns True if any 8.x build of the Microsoft.WindowsDesktop.App runtime
-  is registered. Checks both x64 and AnyCPU registry views. }
-function IsDotNet8DesktopInstalled: Boolean;
-var
-  Names: TArrayOfString;
-  i: Integer;
-  Subkey: String;
-begin
-  Result := False;
-  Subkey := 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App';
-  if RegGetValueNames(HKEY_LOCAL_MACHINE, Subkey, Names) then
-  begin
-    for i := 0 to GetArrayLength(Names) - 1 do
-      if (Length(Names[i]) >= 2) and (Copy(Names[i], 1, 2) = '8.') then
-      begin
-        Result := True;
-        Exit;
-      end;
-  end;
-
-  { Belt-and-braces: if the registry path lives under WOW6432Node on this box. }
-  Subkey := 'SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App';
-  if RegGetValueNames(HKEY_LOCAL_MACHINE, Subkey, Names) then
-  begin
-    for i := 0 to GetArrayLength(Names) - 1 do
-      if (Length(Names[i]) >= 2) and (Copy(Names[i], 1, 2) = '8.') then
-      begin
-        Result := True;
-        Exit;
-      end;
-  end;
-end;
-
-function WasDotNetDownloaded: Boolean;
-begin
-  Result := DotNetWasDownloaded;
-end;
-
-function OnDownloadProgress(const Url, FileName: String; const Progress, ProgressMax: Int64): Boolean;
-begin
-  Result := True;
-end;
-
-procedure InitializeWizard;
-begin
-  DownloadPage := CreateDownloadPage(
-    'Microsoft .NET 8 Desktop Runtime',
-    'Clippped needs the .NET 8 Desktop Runtime. Setup will download it from Microsoft.',
-    @OnDownloadProgress);
-  DotNetWasDownloaded := False;
-end;
-
-function NextButtonClick(CurPageID: Integer): Boolean;
-begin
-  Result := True;
-  if (CurPageID = wpReady) and (not IsDotNet8DesktopInstalled) then
-  begin
-    DownloadPage.Clear;
-    DownloadPage.Add('{#DotNetUrl}', 'windowsdesktop-runtime.exe', '');
-    DownloadPage.Show;
-    try
-      try
-        DownloadPage.Download;
-        DotNetWasDownloaded := True;
-        Result := True;
-      except
-        if MsgBox(
-            'Could not download the .NET 8 Desktop Runtime:' + #13#10 + #13#10 +
-            GetExceptionMessage + #13#10 + #13#10 +
-            'Continue anyway? Clippped will not start until the runtime is installed.',
-            mbError, MB_YESNO) = IDYES then
-          Result := True
-        else
-          Result := False;
-      end;
-    finally
-      DownloadPage.Hide;
-    end;
-  end;
-end;

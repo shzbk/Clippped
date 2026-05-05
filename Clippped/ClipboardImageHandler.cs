@@ -28,7 +28,7 @@ internal sealed class ClipboardImageHandler
     private readonly object _gate = new();
     private string? _lastImageHash;
     private DateTime _lastSaveUtc = DateTime.MinValue;
-    private DateOnly _seqDate = DateOnly.MinValue;
+    private DateTime _seqDate = DateTime.MinValue.Date;
     private int _seqCounter;
 
     // Tiny debounce window — Windows occasionally fires WM_CLIPBOARDUPDATE
@@ -201,7 +201,7 @@ internal sealed class ClipboardImageHandler
     private string RenderTemplate(string template, DateTime when)
     {
         // Per-day sequence counter; resets at midnight.
-        var today = DateOnly.FromDateTime(when);
+        var today = when.Date;
         if (today != _seqDate)
         {
             _seqDate = today;
@@ -258,8 +258,11 @@ internal sealed class ClipboardImageHandler
 
     private static string ComputeHash(byte[] data)
     {
-        var bytes = SHA256.HashData(data);
-        return Convert.ToHexString(bytes);
+        // .NET Framework 4.8 lacks SHA256.HashData / Convert.ToHexString
+        // (both are .NET 5+). Use the instance API and BitConverter instead.
+        using var sha = SHA256.Create();
+        var hash = sha.ComputeHash(data);
+        return BitConverter.ToString(hash).Replace("-", "");
     }
 
     /// <summary>
@@ -269,7 +272,7 @@ internal sealed class ClipboardImageHandler
     /// </summary>
     private sealed class ImagePayload : IDisposable
     {
-        public byte[]? PngBytes { get; private init; }
+        public byte[]? PngBytes { get; private set; }
         private Image? _bitmap;
 
         public static ImagePayload FromPng(byte[] bytes) => new() { PngBytes = bytes };

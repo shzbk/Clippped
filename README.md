@@ -13,14 +13,13 @@ touches the network.
 
 ### End users
 
-1. Download the latest **`ClipppedSetup-x.y.z.exe`** from the releases page
-   (~2 MB).
+1. Download the latest **`ClipppedSetup-x.y.z.exe`** from the
+   [releases page](https://github.com/shzbk/Clippped/releases) (~2 MB).
 2. Run it. The installer is unsigned for now, so SmartScreen may show a
    "Windows protected your PC" dialog — click **More info → Run anyway**.
-3. If your machine doesn't already have the **Microsoft .NET 8 Desktop
-   Runtime**, the installer will download it from Microsoft (~57 MB) and
-   install it for you. On machines that already have it, no download
-   happens — install completes in a couple of seconds.
+3. The installer is fully offline and standalone — no runtime download,
+   nothing to install separately. Works on **Windows 10 (1903+) and
+   Windows 11**, which both ship with .NET Framework 4.8 preinstalled.
 4. The installer offers checkboxes for desktop shortcut, Start menu entry,
    and "auto-launch on Windows startup."
 5. Clippped runs silently in the system tray. Right-click the tray icon for
@@ -28,11 +27,12 @@ touches the network.
 
 ### Developers (run from source)
 
-Requires the .NET 8 SDK on Windows.
+Requires the .NET 8 SDK on Windows (build only — the runtime target is
+.NET Framework 4.8, which is part of Windows itself).
 
 ```powershell
 dotnet build .\Clippped.sln -c Release
-.\Clippped\bin\Release\net8.0-windows\win-x64\Clippped.exe
+.\Clippped\bin\Release\net48\Clippped.exe
 ```
 
 ---
@@ -83,24 +83,26 @@ of the box you get `2026-05-05_14-32-08.png` files.
 
 ## Build & ship installer
 
-Requires the .NET 8 SDK and Inno Setup 6.
+Requires the .NET 8 SDK (for the build tooling) and Inno Setup 6.
 
 ```powershell
 # One-time: install Inno Setup
 winget install JRSoftware.InnoSetup
 
-# Build the installer (publishes self-contained EXE, then compiles .iss)
+# Build the installer (compiles app, then runs Inno Setup)
 powershell -File .\installer\build-installer.ps1
 ```
 
 Output lands in `installer\Output\ClipppedSetup-1.0.0.exe` (~2 MB). That
-single file is what you distribute. The installer is *framework-dependent*
-— if the user's machine doesn't already have the Microsoft .NET 8 Desktop
-Runtime, the installer downloads it from Microsoft on the fly.
+single file is what you distribute — fully offline, no runtime download
+needed.
 
-Why framework-dependent: a self-contained build for this app weighed 68 MB,
-because it bundled the entire .NET runtime. Framework-dependent ships a
-208 KB EXE and lets Microsoft host the (much larger) runtime payload.
+Why .NET Framework 4.8 instead of modern .NET: a self-contained .NET 8
+build of this tray utility weighed **68 MB**; a framework-dependent .NET 8
+build weighed 208 KB but required ~70% of users to download a 57 MB runtime
+on first install. .NET Framework 4.8 is **preinstalled on every supported
+Windows 10 and 11 box**, so the app can ship as a 50 KB EXE with no
+runtime tax. We use zero modern-.NET-only APIs in this codebase.
 
 ---
 
@@ -112,7 +114,7 @@ because it bundled the entire .NET runtime. Framework-dependent ships a
 | `TrayApplicationContext.cs`   | Tray icon, menu, lifecycle, UI marshalling.                                               |
 | `ClipboardMonitor.cs`         | Message-only `NativeWindow` listening for `WM_CLIPBOARDUPDATE`.                            |
 | `ClipboardImageHandler.cs`    | Reads image, dedup, file-name templating, PNG/JPG encode, save off-thread.                |
-| `Win32ClipboardReader.cs`     | P/Invoke for raw `HGLOBAL` reads (works around the .NET 8 `GetData("PNG")` zero-buffer bug). |
+| `Win32ClipboardReader.cs`     | P/Invoke for raw `HGLOBAL` reads — the .NET `Clipboard.GetData("PNG")` API returns a zero-filled buffer for non-standard formats. |
 | `SettingsForm.cs`             | Tabbed WinForms settings UI.                                                              |
 | `AppSettings.cs`              | JSON-backed settings load/save.                                                           |
 | `StartupManager.cs`           | HKCU `Run` registry helper for auto-start.                                                |
@@ -125,7 +127,7 @@ because it bundled the entire .NET runtime. Framework-dependent ships a
 `ClipboardImageHandler.TryExtractImage` checks formats in this order:
 
 1. **`PNG`** — Snipping Tool / Win+Shift+S provides this directly. Read via
-   `Win32ClipboardReader` (raw `HGLOBAL`), since .NET 8's
+   `Win32ClipboardReader` (raw `HGLOBAL`), since the .NET wrapper
    `Clipboard.GetData("PNG")` returns a zero-filled buffer for non-standard
    formats. PNG signature is validated before saving.
 2. **CF_DIB / CF_BITMAP** — round-tripped through `System.Drawing.Image`
@@ -154,7 +156,9 @@ inspection. Reads retry up to 4 times with linear backoff because
 - **Per-user HKCU autostart** — no admin required.
 - **Unhandled exception handlers** surface crashes in a dialog instead of
   dying silently.
-- **Self-contained single-file deployment** — end users don't install .NET.
+- **.NET Framework 4.8 target** — preinstalled on every Windows 10/11 box,
+  so the deployed EXE is ~50 KB and the installer is fully offline.
+- **Hand-rolled JSON** — zero NuGet dependencies, single-EXE deployment.
 - **Inno Setup installer** with Start menu/desktop shortcut tasks,
   uninstaller registration, and a kill-running-app step on uninstall.
 

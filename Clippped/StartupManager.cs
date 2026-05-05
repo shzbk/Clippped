@@ -31,7 +31,9 @@ internal static class StartupManager
 
         if (enabled)
         {
-            var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
+            // Application.ExecutablePath is the WinForms-friendly equivalent of
+            // .NET 6+ Environment.ProcessPath, available on .NET Framework 4.8.
+            var exePath = System.Windows.Forms.Application.ExecutablePath;
             if (string.IsNullOrEmpty(exePath))
             {
                 throw new InvalidOperationException("Could not determine executable path.");

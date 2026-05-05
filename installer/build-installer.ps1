@@ -1,7 +1,7 @@
 # One-shot build script: produces ClipppedSetup-<version>.exe
 #
 # Prerequisites (one-time):
-#   - .NET 8 SDK
+#   - .NET 8 SDK (build only — runtime is .NET Framework 4.8, preinstalled on Windows)
 #   - Inno Setup 6  (winget install JRSoftware.InnoSetup)
 #
 # Run from repo root:
@@ -12,15 +12,15 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $repoRoot
 try {
-    Write-Host "==> Publishing self-contained build..." -ForegroundColor Cyan
-    & dotnet publish .\Clippped\Clippped.csproj -p:PublishProfile=win-x64 -c Release --nologo
-    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)" }
+    Write-Host "==> Building Clippped (Release, net48)..." -ForegroundColor Cyan
+    & dotnet build .\Clippped\Clippped.csproj -c Release --nologo
+    if ($LASTEXITCODE -ne 0) { throw "dotnet build failed (exit $LASTEXITCODE)" }
 
-    $publishDir = Join-Path $repoRoot 'Clippped\bin\Release\net8.0-windows\win-x64\publish'
-    $exe = Join-Path $publishDir 'Clippped.exe'
-    if (-not (Test-Path $exe)) { throw "Published EXE not found at $exe" }
+    $buildDir = Join-Path $repoRoot 'Clippped\bin\Release\net48'
+    $exe = Join-Path $buildDir 'Clippped.exe'
+    if (-not (Test-Path $exe)) { throw "Built EXE not found at $exe" }
     $size = (Get-Item $exe).Length
-    Write-Host "    Published Clippped.exe ($([Math]::Round($size/1MB,1)) MB)"
+    Write-Host "    Built Clippped.exe ($([Math]::Round($size/1KB,1)) KB)"
 
     $iscc = $null
     foreach ($p in @(
@@ -43,7 +43,7 @@ try {
     if ($output) {
         Write-Host ""
         Write-Host "[OK] Installer ready: $($output.FullName)" -ForegroundColor Green
-        Write-Host "    Size: $([Math]::Round($output.Length/1MB,1)) MB"
+        Write-Host "    Size: $([Math]::Round($output.Length/1KB,1)) KB"
     }
 }
 finally {
