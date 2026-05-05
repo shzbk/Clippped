@@ -1,0 +1,28 @@
+## .NET
+bin/
+obj/
+*.user
+*.suo
+*.pdb
+.vs/
+
+## Publish + installer output
+publish/
+installer/Output/
+installer/*.log
+installer-log.txt
+
+## Test scratch files
+stderr.log
+stdout.log
+
+## Rider / VS Code
+.idea/
+.vscode/
+
+## Claude Code local settings
+.claude/settings.local.json
+
+## OS
+Thumbs.db
+desktop.ini
